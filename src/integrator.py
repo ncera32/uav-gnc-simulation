@@ -80,8 +80,47 @@ def integrate_aircraft_model(
         y0 = initial_state.to_array(),
         t_eval = t_eval,
         method = "RK45",
-        rtol = 1e-8,
-        atol = 1e-10
+        rtol = 1e-7, # was 1e-8
+        atol = 1e-9 # was 1e-10
     )
 
     return solution
+
+
+# Integrate nonlinear aircraft dynamics with feedback control
+def integrate_aircraft_closed_loop(
+    initial_state,
+    control_law,
+    aircraft,
+    t_span,
+    t_eval=None,
+    rtol=1e-7,
+    atol=1e-9
+):
+    
+    def ode_function(t, y):
+        
+        state = AircraftState.from_array(y)
+
+        delta_e, delta_a, delta_r, delta_t = (
+            control_law(t, state)
+        )
+
+        return aircraft_state_derivative(
+            state = state,
+            delta_e = delta_e,
+            delta_a = delta_a,
+            delta_r = delta_r,
+            delta_t = delta_t,
+            aircraft = aircraft
+        )
+    
+    return solve_ivp(
+        fun = ode_function,
+        t_span = t_span,
+        y0 = initial_state.to_array(),
+        t_eval = t_eval,
+        method = "RK45",
+        rtol = rtol,
+        atol = atol
+    )
