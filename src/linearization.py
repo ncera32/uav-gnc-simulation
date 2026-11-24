@@ -188,6 +188,29 @@ def aircraft_control_jacobian(
 
     return B
 
+# Construct the closed-loop state matrix for cascaded roll-attitude control.
+def roll_attitude_closed_loop_matrix(
+        A,
+        B,
+        Kp,
+        K_phi,
+        Kff = 0.0
+):
+    
+    K = np.zeros((4, 12))
+
+    # Aileron feedback from bank-angle error
+    K[1, 6] = (Kp + Kff) * K_phi
+
+    # Aileron feedback from roll-rate error
+    K[1, 9] = Kp
+
+    A_cl = A - B @ K
+
+    return A_cl
+    
+
+
 
 
 

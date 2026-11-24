@@ -124,3 +124,69 @@ def integrate_aircraft_closed_loop(
         rtol = rtol,
         atol = atol
     )
+
+def integrate_aircraft_with_controller_state(
+    initial_state,
+    initial_integral_error,
+    control_law,
+    aircraft,
+    t_span,
+    t_eval=None
+):
+    """
+    Integrate 12 aircraft states plus one
+    controller integral-error state.
+
+    The control law must return:
+        delta_e, delta_a, delta_r, delta_t, eta_dot
+    """
+
+    x0 = np.concatenate([
+        initial_state.to_array(),
+        [initial_integral_error]
+    ])
+
+    def ode(t, x_aug):
+
+        aircraft_state = AircraftState.from_array(
+            x_aug[:12]
+        )
+
+        integral_error = x_aug[12]
+
+        (
+            delta_e,
+            delta_a,
+            delta_r,
+            delta_t,
+            eta_dot
+        ) = control_law(
+            t,
+            aircraft_state,
+            integral_error
+        )
+
+        aircraft_dot = aircraft_state_derivative(
+            state=aircraft_state,
+            delta_e=delta_e,
+            delta_a=delta_a,
+            delta_r=delta_r,
+            delta_t=delta_t,
+            aircraft=aircraft
+        )
+
+        return np.concatenate([
+            np.asarray(aircraft_dot),
+            [eta_dot]
+        ])
+
+    return solve_ivp(
+        ode,
+        t_span,
+        x0,
+        t_eval=t_eval,
+        method="RK45",
+        rtol=1e-8,
+        atol=1e-10
+    )
+
