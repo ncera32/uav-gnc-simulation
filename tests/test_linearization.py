@@ -1,8 +1,9 @@
 import numpy as np
 
-from src.linearization import numerical_jacobian, aircraft_state_jacobian, aircraft_control_jacobian
+from src.linearization import numerical_jacobian, aircraft_state_jacobian, aircraft_control_jacobian, roll_kinematic_compensation_jacobian, roll_attitude_pi_closed_loop_matrix, roll_attitude_closed_loop_matrix
 from src.aircraft import AircraftParameters
 from src.trim import solve_full_trim, full_trim_state
+from src.state import AircraftState
 
 def test_numerical_jacobian():
 
@@ -328,6 +329,199 @@ def test_control_jacobian_step_size_sensitivity():
         rtol = 1e-4,
         atol = 1e-6
     )
+
+# Verify the analytical partial derivatives against independently calculated numerical derivatives.
+def test_roll_kinematic_compensation_jacobian():
+
+    x = np.zeros(12)
+
+    x[6] = np.deg2rad(10.0)
+    x[7] = np.deg2rad(5.0)
+
+    x[10] = 0.2
+    x[11] = 0.3
+
+    state = AircraftState.from_array(x)
+
+    analytical_jacobian = (
+        roll_kinematic_compensation_jacobian(
+            state
+        )
+    )
+
+    def compensation(x_array):
+
+        phi = x_array[6]
+        theta = x_array[7]
+
+        q = x_array[10]
+        r = x_array[11]
+
+        return np.tan(theta) * (
+            q * np.sin(phi)
+            + r * np.cos(phi)
+        )
+
+    numerical_jacobian = np.zeros((1, 12))
+
+    epsilon = 1e-6
+
+    for i in range(12):
+
+        x_plus = x.copy()
+        x_minus = x.copy()
+
+        x_plus[i] += epsilon
+        x_minus[i] -= epsilon
+
+        numerical_jacobian[0, i] = (
+            compensation(x_plus)
+            - compensation(x_minus)
+        ) / (2.0 * epsilon)
+
+    np.testing.assert_allclose(
+        analytical_jacobian,
+        numerical_jacobian,
+        rtol=1e-6,
+        atol=1e-9
+    )
+
+def test_roll_attitude_pi_matrix_shape():
+
+    A = np.zeros((12, 12))
+    B = np.zeros((12, 4))
+
+    trim_state = AircraftState.from_array(
+        np.zeros(12)
+    )
+
+    A_aug = roll_attitude_pi_closed_loop_matrix(
+        A=A,
+        B=B,
+        trim_state=trim_state,
+        Kp=0.03,
+        K_phi=1.0,
+        Ki=0.1,
+        Kff=0.17
+    )
+
+    assert A_aug.shape == (13, 13)
+
+
+def test_roll_attitude_pi_integral_dynamics():
+
+    A = np.zeros((12, 12))
+    B = np.zeros((12, 4))
+
+    trim_state = AircraftState.from_array(
+        np.zeros(12)
+    )
+
+    A_aug = roll_attitude_pi_closed_loop_matrix(
+        A=A,
+        B=B,
+        trim_state=trim_state,
+        Kp=0.03,
+        K_phi=1.0,
+        Ki=0.1,
+        Kff=0.17
+    )
+
+    expected_row = np.zeros(13)
+
+    expected_row[6] = -1.0
+
+    np.testing.assert_allclose(
+        A_aug[12, :],
+        expected_row
+    )
+
+def test_roll_attitude_pi_integral_feedback():
+
+    A = np.zeros((12, 12))
+    B = np.zeros((12, 4))
+
+    # Aileron-to-roll-rate effectiveness
+    B[9, 1] = 120.0
+
+    trim_state = AircraftState.from_array(
+        np.zeros(12)
+    )
+
+    Kp = 0.03
+    Kff = 0.17
+    K_phi = 1.0
+    Ki = 0.1
+
+    A_aug = roll_attitude_pi_closed_loop_matrix(
+        A=A,
+        B=B,
+        trim_state=trim_state,
+        Kp=Kp,
+        K_phi=K_phi,
+        Ki=Ki,
+        Kff=Kff
+    )
+
+    expected_column = np.zeros(12)
+
+    expected_column[9] = (
+        120.0 * (Kp + Kff) * Ki
+    )
+
+    np.testing.assert_allclose(
+        A_aug[:12, 12],
+        expected_column
+    )
+
+def test_roll_attitude_pi_recovers_p_controller():
+
+    rng = np.random.default_rng(42)
+
+    A = rng.normal(size=(12, 12))
+    B = rng.normal(size=(12, 4))
+
+    trim_state = AircraftState.from_array(
+        np.zeros(12)
+    )
+
+    Kp = 0.03
+    Kff = 0.17
+    K_phi = 1.0
+
+    A_cl = roll_attitude_closed_loop_matrix(
+        A=A,
+        B=B,
+        Kp=Kp,
+        K_phi=K_phi,
+        Kff=Kff
+    )
+
+    A_aug = roll_attitude_pi_closed_loop_matrix(
+        A=A,
+        B=B,
+        trim_state=trim_state,
+        Kp=Kp,
+        K_phi=K_phi,
+        Ki=0.0,
+        Kff=Kff,
+        kinematic_compensation=False
+    )
+
+    np.testing.assert_allclose(
+        A_aug[:12, :12],
+        A_cl
+    )
+
+    np.testing.assert_allclose(
+        A_aug[:12, 12],
+        np.zeros(12)
+    )
+
+
+
+
+
 
 
 

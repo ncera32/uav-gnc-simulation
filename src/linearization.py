@@ -208,6 +208,126 @@ def roll_attitude_closed_loop_matrix(
     A_cl = A - B @ K
 
     return A_cl
+
+# Calculate the Jacobian of the roll-attitude
+# kinematic compensation term with respect
+# to the 12 aircraft states.
+def roll_kinematic_compensation_jacobian(state):
+
+    phi = state.phi
+    theta = state.theta
+
+    q = state.q
+    r = state.r
+
+    C_kin_x = np.zeros((1, 12))
+
+    # Partial derivative with respect to phi
+    C_kin_x[0, 6] = np.tan(theta) * (
+        q * np.cos(phi)
+        - r * np.sin(phi)
+    )
+
+    # Partial derivative with respect to theta
+    C_kin_x[0, 7] = (
+        1.0 / np.cos(theta)**2
+    ) * (
+        q * np.sin(phi)
+        + r * np.cos(phi)
+    )
+
+    # Partial derivative with respect to q
+    C_kin_x[0, 10] = (
+        np.tan(theta) * np.sin(phi)
+    )
+
+    # Partial derivative with respect to r
+    C_kin_x[0, 11] = (
+        np.tan(theta) * np.cos(phi)
+    )
+
+    return C_kin_x
+
+"""
+Construct the augmented closed-loop state matrix for cascaded roll-attitude PI control.
+
+Augmented state vector:
+[12 aircraft states, integral_error]
+
+Assumes constant bank-angle reference and unsaturated controller operation.
+"""
+
+def roll_attitude_pi_closed_loop_matrix(
+        A,
+        B,
+        trim_state,
+        Kp,
+        K_phi,
+        Ki,
+        Kff = 0.0,
+        kinematic_compensation = True
+):
+    
+    A = np.asarray(A)
+    B = np.asarray(B)
+
+    if A.shape != (12, 12):
+        raise ValueError(
+            "A must have shape (12, 12)."
+        )
+
+    if B.shape != (12, 4):
+        raise ValueError(
+            "B must have shape (12, 4)."
+        )
+
+    # Combined roll-rate command gain
+    K_command = Kp + Kff
+
+    # Aircraft-state feedback matrix
+    K_x = np.zeros((4, 12))
+
+    # Bank-angle feedback
+    K_x[1, 6] = K_command * K_phi
+
+    # Body-axis roll-rate feedback
+    K_x[1, 9] = Kp
+
+    # Kinematic compensation feedback
+    if kinematic_compensation:
+
+        C_kin_x = (
+            roll_kinematic_compensation_jacobian(
+                trim_state
+            )
+        )
+
+        K_x[1, :] += (
+            K_command * C_kin_x[0, :]
+        )
+
+    # Integral-state feedback matrix
+    K_eta = np.zeros((4, 1))
+
+    K_eta[1, 0] = K_command * Ki
+
+    # Bank-angle state selection
+    C_phi = np.zeros((1, 12))
+
+    C_phi[0, 6] = 1.0
+
+    # Construct augmented closed-loop matrix
+    A_aug = np.block([
+        [A - B @ K_x, B @ K_eta],
+        [-C_phi, np.zeros((1, 1))]
+    ])
+
+    return A_aug
+
+
+    
+
+
     
 
 
