@@ -103,6 +103,22 @@ def main():
                 f"{value.imag:+.6f}j"
             )
 
+    def summarize_stability(label, eigenvalues):
+
+        max_real = np.max(eigenvalues.real)
+
+        print(f"\n{label}")
+        print(f"Largest real eigenvalue: {max_real:+.6f}")
+
+        if max_real < 0.0:
+            print("All lateral modes are asymptotically stable.")
+        else:
+            print("At least one lateral mode is not asymptotically stable.")
+    
+    summarize_stability("Open-loop", eig_open)
+    summarize_stability("P only", eig_p)
+    summarize_stability("P + feedforward", eig_ff)
+
     print("\nController gains")
     print("----------------")
     print(f"Kp: {Kp:.6f} s")

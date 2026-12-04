@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.integrate import trapezoid
 
 
 def step_response_metrics(
@@ -81,7 +82,7 @@ def step_response_metrics(
     final_error = error[-1]
 
     # Integrated absolute error
-    iae = np.trapezoid(
+    iae = trapezoid(
         np.abs(error),
         t_post
     )

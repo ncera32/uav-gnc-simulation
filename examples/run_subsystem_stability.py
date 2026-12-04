@@ -269,7 +269,7 @@ def main():
                 f"{mode['doubling_time']:.4f} s"
             )
 
-        print(f"  DEBUG time_constant: {mode['time_constant']}")
+        #print(f"  DEBUG time_constant: {mode['time_constant']}")
 
     # -----------------------------------------
     # Plot eigenvalue comparison
